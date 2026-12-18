@@ -355,7 +355,7 @@ export default function HeroSection() {
                         Transformación Real
                       </Typography>
                       <Typography sx={{ color: '#9CA3AF', fontSize: '0.95rem', lineHeight: 1.6 }}>
-                        Mientras otros "mejoran", nosotros transformamos. Bots y desarrollo web a medida.
+                        Mientras otros &ldquo;mejoran&rdquo;, nosotros transformamos. Bots y desarrollo web a medida.
                       </Typography>
                     </CardContent>
                   </Card>
@@ -386,7 +386,7 @@ export default function HeroSection() {
                         fontStyle: 'italic',
                       }}
                     >
-                      "Si tu negocio quiere avanzar sin miedo al cambio, aquí es donde empieza."
+                      &ldquo;Si tu negocio quiere avanzar sin miedo al cambio, aquí es donde empieza.&rdquo;
                     </Typography>
                   </Box>
                 </motion.div>
