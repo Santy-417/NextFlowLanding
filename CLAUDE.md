@@ -46,6 +46,39 @@ npm run pm2:status   # Ver estado de todos los procesos PM2
 - Strict mode de TypeScript habilitado (`noUnusedLocals`, `noUnusedParameters`, `noImplicitReturns`)
 - Security headers configurados (X-Frame-Options, CSP, etc.)
 
+## Flujo de Trabajo con Git
+
+### `main` es la única rama
+
+Desde el **2026-12-18** el repositorio está centralizado en una sola rama: **`main`**. Es a la vez la rama de desarrollo, de pruebas y de despliegue. Todo el trabajo se hace y se integra ahí.
+
+Las ramas por persona y por feature (`samuel-aristizabal`, `santiago-chavarro`, `diego-gil`, `feat/pricing-section`) fueron absorbidas en `main` y **eliminadas** del remoto. No recrearlas.
+
+**Reglas**:
+- No crear ramas nuevas salvo acuerdo explícito del equipo.
+- Antes de empezar a trabajar: `git pull --rebase origin main`.
+- Antes de hacer push: `npm run type-check` **debe** pasar. El build de producción falla ante errores de tipo, y un push roto va directo a la rama de despliegue.
+- Commits pequeños y frecuentes, para reducir conflictos entre Santiago, Samuel y Diego trabajando sobre la misma rama.
+
+### Sincronizar un clon que todavía tiene las ramas viejas
+
+Quien tenga un clon anterior a la consolidación seguirá viendo las ramas borradas en local; si hace push desde una de ellas, **GitHub la recrea**. Para alinear el clon:
+
+```bash
+git checkout main
+git pull --rebase origin main
+git fetch --prune                  # borra las referencias remotas muertas
+git branch -D samuel-aristizabal santiago-chavarro diego-gil feat/pricing-section
+npm install                        # el lockfile cambió
+```
+
+Si hay trabajo local sin subir en alguna de esas ramas, rescatarlo **antes** de borrarla:
+
+```bash
+git checkout main
+git cherry-pick <sha-del-commit>
+```
+
 ## Arquitectura del Proyecto
 
 ### Organización por Features
@@ -223,29 +256,33 @@ La nueva NAIASection (Hero) usa efectos atmosféricos sofisticados:
 
 ### Section Components
 
-Orden de las secciones en la home:
+Orden real de las secciones en la home (ver `app/page.tsx`):
 
-1. **NAIASection** ⭐ (Hero Interactivo) - Chat con IA asistente NAIA + Avatar 3D
-   - **Nuevo (2025)**: Reemplaza la anterior HeroSection con experiencia interactiva
-   - Layout responsivo: chat a la izquierda, avatar 3D a la derecha (full-width en mobile)
-   - Diseño glassmorphism con efectos atmosféricos
-   - Integración con Spline para avatar 3D del personaje NAIA
-   - Chat interactivo con respuestas mocked (sin backend aún)
+1. **CinematicSection** ⭐ (Hero) - Escena cinemática WebGL a pantalla completa
+   - Coordina el aspecto del `Header` mediante `data-nav` y un `IntersectionObserver` sobre una franja del 1% en el borde superior: `open` (transparente, sin logotipo) → `mark` (aparece el logotipo) → `solid` (aspecto normal)
    - **Componentes relacionados**:
-     - `components/sections/NAIASection.tsx` - Contenedor principal
-     - `components/sections/hero/ChatInterface.tsx` - Interfaz de chat interactivo
-     - `components/sections/hero/HeroVisual.tsx` - Avatar 3D con efectos
-     - `components/ui/SplineScene.tsx` - Wrapper para Spline 3D
-     - `components/ui/Spotlight.tsx` - Efecto SVG de spotlight animado
-2. **AboutSection** - Equipo (fundadores destacados primero)
-3. **ServicesSection** - Grid de servicios con iconos MUI (destacar n8n)
-4. **ProjectsSection** - Portfolio con filtros por categoría
-5. **ClientsSection** - Logos y casos de éxito
+     - `components/sections/CinematicSection.tsx` - Contenedor y lógica de `data-nav`
+     - `components/conceptos/c/Cinematic.tsx` - Escena
+     - `components/conceptos/c/scene.ts` - Definición de la escena
+     - `components/conceptos/kit/` - Kit compartido (fuentes, GL, math, `useScene`)
+2. **BlueprintSection** - Guía Blueprint descargable ("¿Qué podrías automatizar en tu negocio?")
+   - Runtime pesado en `components/sections/blueprint-runtime.js`, cargado con `import()` dinámico
+   - Se monta de forma diferida con `IntersectionObserver` (`rootMargin: 600px`) + `requestIdleCallback`, para no interrumpir el scroll del menú hacia secciones inferiores
+   - Fallback accesible en SSR con link directo a `/blueprint/Blueprint.pdf`
+3. **AboutSection** - Equipo (fundadores destacados primero)
+4. **ServicesSection** - Grid de servicios con iconos MUI (destacar n8n)
+5. **ProjectsSection** - Portfolio con filtros por categoría
 6. **PricingSection** - Planes de cotización (filtros, tabla comparativa y calculadora de crédito)
 7. **CTASection** - Call to action para agendar consultoría
-8. **ContactSection** - Formulario de contacto con validación
+8. **ContactSection** - Formulario de contacto con validación (envuelta en `ClientOnly`)
 
-#### NAIASection - Detalles de Implementación
+**Secciones existentes pero NO montadas**:
+- **ClientsSection** (`components/sections/ClientsSection.tsx`) - Está **oculta a propósito**: sus cifras y el testimonio son de ejemplo. Volver a incluirla solo con casos reales.
+- **NAIASection** (`components/sections/NAIASection.tsx` + `components/sections/hero/`) - Antiguo hero con chat de NAIA y avatar 3D de Spline. Reemplazado por `CinematicSection`; el código sigue en el repo pero no se renderiza.
+
+#### NAIASection - Detalles de Implementación (legacy, no montada)
+
+> ⚠️ **Esta sección ya no se renderiza en la home.** El hero actual es `CinematicSection`. La documentación se conserva porque el código sigue en el repo y partes del subdirectorio `components/sections/hero/` todavía se usan (p. ej. los módulos CSS). Al retomar NAIA, verificar antes contra el código real.
 
 **Ubicación**: `components/sections/NAIASection.tsx` + subdirectorio `components/sections/hero/`
 
@@ -545,10 +582,10 @@ Los proyectos usan **nombres en código** para preservar la privacidad de los cl
 
 ### Hostinger con PM2
 
-El proyecto está configurado para deploy en Hostinger usando PM2:
+El proyecto está configurado para deploy en Hostinger usando PM2. **Se despliega siempre desde `main`**, que es la única rama del repositorio (ver [Flujo de Trabajo con Git](#flujo-de-trabajo-con-git)).
 
 1. SSH al servidor
-2. Clonar/pull el repo
+2. Clonar/pull el repo (rama `main`)
 3. `npm install`
 4. Configurar `.env.local`
 5. `npm run build`
@@ -556,11 +593,13 @@ El proyecto está configurado para deploy en Hostinger usando PM2:
 
 **Actualizar**:
 ```bash
-git pull
+git pull origin main
 npm install
 npm run build
 npm run pm2:restart
 ```
+
+**IMPORTANTE**: como `main` es a la vez la rama de desarrollo y la de despliegue, verificar que `npm run build` termine sin errores **antes** de reiniciar PM2. Si el build falla, el proceso anterior sigue sirviendo la versión buena; no reiniciar hasta corregirlo.
 
 ### Variables de Entorno en Producción
 
@@ -707,4 +746,4 @@ export default async function Page({ params }: { params: Promise<{ locale: strin
 
 ---
 
-**Última actualización**: 2025-11-28
+**Última actualización**: 2026-12-18
