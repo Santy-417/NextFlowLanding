@@ -30,7 +30,8 @@ npm run dev          # Servidor de desarrollo en puerto 3000
 npm run build        # Build de producción (requiere pasar type-check y lint)
 npm start            # Iniciar servidor de producción en puerto 3000
 npm run type-check   # Verificar tipos de TypeScript (strict mode)
-npm run lint         # Ejecutar ESLint
+npm run lint         # Ejecutar ESLint (eslint .)
+npm run lint -- --fix  # Corregir automaticamente lo que se pueda
 
 # Deploy con PM2 (Hostinger)
 npm run pm2:start    # Iniciar con PM2 (nombre: "nextflow")
@@ -67,6 +68,7 @@ git checkout desarrollo
 git pull --rebase origin desarrollo
 # ... trabajar ...
 npm run type-check                 # debe pasar antes de subir
+npm run lint                       # sin errores (warnings se toleran)
 git add -A && git commit -m "..."
 git push origin desarrollo
 ```
@@ -74,7 +76,7 @@ git push origin desarrollo
 **Reglas**:
 - No crear ramas nuevas salvo acuerdo explícito del equipo.
 - Commits pequeños y frecuentes: los tres trabajan sobre la misma rama, así se reducen los conflictos.
-- `npm run type-check` debe pasar antes de cada push.
+- `npm run type-check` y `npm run lint` deben pasar antes de cada push.
 
 ### Promover a producción (`desarrollo` → `main`)
 
@@ -404,12 +406,19 @@ Desktop (lg+):
 
 ### UI Components
 
-- **Button**: Variantes (primary, secondary, accent, outline)
-- **Card**: Con hover effects y elevación
-- **Modal**: Para detalles de proyectos
-- **TeamCard**: Para miembros del equipo con badges para fundadores
-- **ServiceCard**: Con iconos dinámicos de MUI
-- **ProjectCard**: Con imagen, categoría y tecnologías
+**En uso**:
+- **ClientOnly**: Evita hydration mismatch; envuelve `ContactSection`
+- **SplineScene**: Wrapper lazy-loaded de Spline 3D
+- **Spotlight**: SVG con blur filter animado
+- **WhatsAppButton**: Botón flotante con tracking
+- **PageLoader**, **FloatingParticles**, **LinesBackground**, **WireframeBackground**
+
+⚠️ **Existentes pero que nadie importa** (código muerto del refactor visual):
+- **Button** — es un **stub sin implementar**: acepta `variant`, `size` y `fullWidth` pero los ignora; tiene un `TODO` pendiente. No usarlo sin implementarlo antes.
+- **Modal** — también con `TODO` pendiente
+- **Card**, **TeamCard**, **ServiceCard**, **ProjectCard**
+
+Las secciones actuales dibujan sus propias tarjetas en vez de usar estos componentes. Antes de reutilizar cualquiera, verificar que haga lo que promete: varios quedaron a medias.
 
 ## Validación de Formularios
 
@@ -486,6 +495,28 @@ El proyecto usa **TypeScript strict mode** con reglas estrictas:
 - `forceConsistentCasingInFileNames: true` - Nombres de archivos case-sensitive
 
 **IMPORTANTE**: Siempre ejecutar `npm run type-check` antes de commit.
+
+### ESLint
+
+Configurado en **`eslint.config.mjs`** (flat config de ESLint 9).
+
+```bash
+npm run lint              # revisar
+npm run lint -- --fix     # corregir lo automatizable
+```
+
+Notas de la configuración:
+- `eslint-config-next` todavía se publica en formato eslintrc, así que se adapta con `FlatCompat` de `@eslint/eslintrc`. Si algún día publican flat config nativo, se puede simplificar.
+- Se extiende `next/core-web-vitals` + `next/typescript`.
+- Variables y parámetros prefijados con `_` se consideran intencionalmente sin usar, igual que en `tsconfig.json`.
+- Los archivos `.js` de la raíz (como `next.config.js`) se tratan como CommonJS: ahí `require()` es correcto.
+
+**El script usa `eslint .`, no `next lint`**: `next lint` está deprecado y desaparece en Next.js 16.
+
+**Warnings pendientes** (no rompen el build, pero conviene resolverlos):
+- `Button.tsx` — props declaradas y sin usar: el componente es un stub con `TODO`
+- `ProcessSection.tsx`, `TechStackSection.tsx` — `sectionRef.current` leído en el cleanup de un `useEffect`
+- `ChatInterface.tsx` — falta `isBlocked` en las dependencias de un `useCallback`
 
 ### Import Paths
 
@@ -701,8 +732,9 @@ Configurado en `next.config.js`:
 
 - **Production**: `removeConsole: true` elimina todos los console.log
 - **React Strict Mode**: Habilitado para detectar problemas
-- **TypeScript**: Build falla si hay errores de tipo
-- **ESLint**: Build falla si hay errores de linting
+- **TypeScript**: Build falla si hay errores de tipo (`ignoreBuildErrors: false`)
+- **ESLint**: Build falla si hay **errores** de linting (`ignoreDuringBuilds: false`). Los **warnings** no lo rompen: aparecen en la salida del build y hay que irlos limpiando.
+- **outputFileTracingRoot**: fija la raiz del workspace al directorio del proyecto
 
 ## SEO
 
