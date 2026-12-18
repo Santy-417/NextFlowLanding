@@ -16,7 +16,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **3D Graphics**: Spline (`@splinetool/react-spline`) para avatares interactivos
 - **State Management**: TanStack Query v5
 - **Forms**: React Hook Form + Zod
-- **i18n**: next-intl (Español/Inglés)
 - **Email**: Nodemailer
 - **Analytics**: Google Analytics 4 + Meta Pixel
 - **Iconos**: Material-UI Icons + Lucide React
@@ -130,7 +129,7 @@ components/
 ├── layout/          # Componentes de layout (Header, Footer)
 ├── sections/        # Secciones del landing (Hero, About, Services, etc.)
 ├── ui/             # Componentes reutilizables (Button, Card, Modal)
-└── providers/      # Context providers (Theme, Query, i18n)
+└── providers/      # Context providers (Theme, Query)
 ```
 
 ### Gestión de Datos
@@ -141,33 +140,39 @@ Los datos se manejan de forma **estática** en archivos TypeScript para fácil a
 - `data/services.ts` - Servicios ofrecidos (6 servicios, destacar n8n)
 - `data/projects.ts` - Portfolio de proyectos (5 proyectos con filtros por categoría)
 - `data/clients.ts` - Clientes y casos de éxito
-- `data/translations/` - Archivos JSON para i18n (es.json, en.json)
+- `data/translations/` - ⚠️ **Huérfano**: JSON de i18n (es.json, en.json) que ya nadie importa
 
 **IMPORTANTE**: Al agregar/modificar contenido, siempre actualizar estos archivos en lugar de hardcodear en componentes.
 
-### Rutas y i18n
+### Rutas
 
-El proyecto usa rutas dinámicas con locale:
-- `/es/*` - Rutas en español (default)
-- `/en/*` - Rutas en inglés
-- `/` - Redirige automáticamente a `/es` (ver `app/page.tsx`)
+El sitio es **una sola página en español**, servida en la raíz:
 
-**Arquitectura de layouts con Next.js 15**:
-- `app/layout.tsx` - Layout raíz mínimo (solo pasa children, sin HTML tags)
-- `app/[locale]/layout.tsx` - Layout principal con `<html>` y `<body>`, incluye metadata, next-intl provider
-- **CRÍTICO - Next.js 15 Breaking Change**: `params` es ahora una Promise y DEBE usarse con `await`:
-  ```typescript
-  // ✅ CORRECTO en Next.js 15
-  const { locale } = await params;
+```
+/                    Landing completa (app/page.tsx)
+/api/contact         POST — formulario de contacto
+/api/chat            POST — chat de NAIA
+```
 
-  // ❌ INCORRECTO - causará errores
-  const { locale } = params;
-  ```
+**No hay i18n.** No existe `app/[locale]/`, no existe `middleware.ts`, y `next-intl` **no es una dependencia** del proyecto. Entrar a `/es` o `/en` devuelve 404. La navegación del Header son anclas (`#about-section`, `#services`, `#projects`, `#pricing`, `#contact`) dentro de la misma página.
 
-**next-intl** maneja la internacionalización automáticamente a través de:
-- `middleware.ts` - Middleware que maneja el routing de locales (siempre usa prefijo)
-- `lib/i18n.ts` - Configuración de locales soportados (`['es', 'en']`) y locale default (`'es'`)
-- `app/[locale]/layout.tsx` - Provider de next-intl
+**Arquitectura de layouts**:
+- `app/layout.tsx` - Layout único, con `<html>`, `<body>`, metadata y providers
+- `app/page.tsx` - Home: compone todas las secciones
+- `app/error.tsx`, `app/loading.tsx`, `app/not-found.tsx` - Estados de la ruta
+
+**Restos de la i18n anterior** (presentes en el repo, sin uso):
+- `lib/i18n.ts` - Solo exporta `locales = ['es']`; nadie lo importa
+- `data/translations/es.json`, `en.json` - Nadie los importa
+
+Se pueden borrar cuando se confirme que no se va a retomar el multi-idioma. Si se retoma, rehacerlo desde cero: la implementación anterior ya no existe.
+
+**Nota sobre Next.js 15**: en rutas que sí reciban `params` o `searchParams`, ambos son **Promise** y requieren `await`:
+```typescript
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+}
+```
 
 ### Theme System
 
@@ -432,8 +437,21 @@ const contactFormSchema = z.object({
 - Retorna `{ success: boolean, message: string }`
 
 **Variables de entorno requeridas**:
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`
 - `EMAIL_FROM`, `EMAIL_TO`
+
+### POST /api/chat
+
+Backend real del chat de NAIA, contra la API de OpenAI.
+
+⚠️ **Hoy ningún componente montado lo llama.** El único consumidor es `ChatInterface`, que solo usa `NAIASection`, y `NAIASection` no se renderiza (el hero actual es `CinematicSection`). El endpoint queda desplegado y funcional, listo para cuando se reconecte el chat, pero **no se ejercita desde la landing**.
+
+- Usa la API de **OpenAI** (`gpt-4o-mini`, `max_tokens: 400`)
+- Lleva un `SYSTEM_PROMPT` extenso con el contexto de NextFlow: quiénes somos, servicios, proyectos reales, integraciones y proceso de trabajo. **Al cambiar servicios o proyectos, actualizar también este prompt** en `app/api/chat/route.ts`
+- Si falta `OPENAI_API_KEY`, responde `500` con `"OPENAI_API_KEY no configurada"`
+
+**Variables de entorno requeridas**:
+- `OPENAI_API_KEY`
 
 ## Analytics
 
@@ -501,7 +519,6 @@ const { elementRef, isVisible } = useScrollAnimation({ triggerOnce: true });
 **Ejemplos de cuándo usar Client Components**:
 - Componentes que usan `useState`, `useEffect`, `useContext`
 - Componentes con event handlers (`onClick`, `onChange`, etc.)
-- Componentes que usan hooks de next-intl (`useTranslations`, `useLocale`)
 - Componentes que usan hooks personalizados (`useScrollAnimation`, `useContactForm`)
 - Componentes de MUI que requieren interactividad (Modal, Dialog, etc.)
 
@@ -531,19 +548,20 @@ import Image from 'next/image';
 
 ## Variables de Entorno
 
-**Públicas** (NEXT_PUBLIC_*):
-- `NEXT_PUBLIC_API_URL`
-- `NEXT_PUBLIC_SITE_URL`
-- `NEXT_PUBLIC_GA_MEASUREMENT_ID`
-- `NEXT_PUBLIC_WHATSAPP`
-- `NEXT_PUBLIC_TIKTOK`
-- `NEXT_PUBLIC_INSTAGRAM`
+**Públicas** (NEXT_PUBLIC_*, se incrustan en el bundle del cliente):
+- `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_API_URL`
+- `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `NEXT_PUBLIC_META_PIXEL_ID`, `NEXT_PUBLIC_ENABLE_ANALYTICS`
+- `NEXT_PUBLIC_WHATSAPP`, `NEXT_PUBLIC_TIKTOK`, `NEXT_PUBLIC_INSTAGRAM`, `NEXT_PUBLIC_LINKEDIN`, `NEXT_PUBLIC_GITHUB`
+- `NEXT_PUBLIC_N8N_WEBHOOK_URL`
 
-**Privadas** (solo server):
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`
+**Privadas** (solo server, nunca con prefijo `NEXT_PUBLIC_`):
+- `OPENAI_API_KEY` — **requerida**, sin ella `/api/chat` devuelve 500
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`
 - `EMAIL_FROM`, `EMAIL_TO`
 
 **Configuración**: Copiar `.env.local.example` a `.env.local` y completar valores.
+
+⚠️ `.env.local` **no se commitea**. Al desplegar en un servidor nuevo hay que crearlo a mano: no viene en el `git pull`.
 
 ## Content Management
 
@@ -643,11 +661,22 @@ npm run pm2:restart
 
 ### Variables de Entorno en Producción
 
-Asegurar que `.env.local` en el servidor tenga:
-- Credenciales SMTP válidas
-- URLs de producción
-- IDs de analytics configurados
-- Info de redes sociales
+`.env.local` **no viene en el `git pull`** (está en `.gitignore`). Hay que crearlo a mano en el servidor:
+
+```bash
+cp .env.local.example .env.local
+nano .env.local
+```
+
+Checklist antes de levantar PM2:
+- [ ] `OPENAI_API_KEY` con saldo — sin ella el chat de NAIA responde 500
+- [ ] Credenciales SMTP válidas (con Gmail: contraseña de aplicación, no la normal)
+- [ ] `EMAIL_FROM` y `EMAIL_TO` correctos
+- [ ] `NEXT_PUBLIC_SITE_URL` y `NEXT_PUBLIC_API_URL` apuntando al dominio de producción
+- [ ] IDs de analytics configurados
+- [ ] Redes sociales (`NEXT_PUBLIC_WHATSAPP` con indicativo: `573159138270`)
+
+**Importante**: las `NEXT_PUBLIC_*` se incrustan en el bundle **en tiempo de build**. Si cambias una, hay que volver a correr `npm run build`; reiniciar PM2 no basta.
 
 ## Security & Performance
 
@@ -678,14 +707,14 @@ Configurado en `next.config.js`:
 ## SEO
 
 El proyecto incluye:
-- Meta tags optimizados en `app/[locale]/layout.tsx` (no en `app/layout.tsx`)
+- Meta tags optimizados en `app/layout.tsx`
 - Open Graph tags para redes sociales
 - Sitemap en `public/robots.txt`
 - `robots.txt` configurado
 
 **Imagen OG**: Debe existir en `public/images/og-image.jpg` (1200x630px)
 
-**NOTA**: Con la arquitectura de i18n, los metadata están en el layout del locale, no en el layout raíz.
+**NOTA**: Los metadata están en `app/layout.tsx`, el layout raíz y único.
 
 ## Debugging
 
@@ -693,7 +722,7 @@ El proyecto incluye:
 
 ```bash
 npm run dev
-# Abrir http://localhost:3000/es o /en
+# Abrir http://localhost:3000
 ```
 
 ### Type Errors
@@ -705,7 +734,7 @@ npm run type-check
 ### Email Testing
 
 1. Verificar que `.env.local` tiene credenciales SMTP
-2. Probar formulario en `/es#contact`
+2. Probar formulario en `/#contact`
 3. Revisar logs de Nodemailer en consola
 
 ### Analytics Testing
@@ -716,7 +745,7 @@ npm run type-check
 
 ## Common Issues
 
-### Error: Cannot find module 'next-intl'
+### Error: Cannot find module ...
 
 ```bash
 npm install
@@ -745,12 +774,9 @@ npm run build
 npm run pm2:logs
 ```
 
-### Error: Locale no detectado / Redirección incorrecta
+### Error 404 al entrar a `/es` o `/en`
 
-Verificar que `middleware.ts` esté configurado correctamente:
-- El middleware debe exportar el matcher que excluya `api`, `_next`, archivos estáticos
-- `localePrefix: 'always'` asegura que todas las rutas tengan el prefijo de locale
-- Verificar que `lib/i18n.ts` exporte correctamente `locales` y `defaultLocale`
+Es lo esperado: **el sitio no tiene i18n**. La única ruta es `/`. Ver [Rutas](#rutas).
 
 ### Error: `params` is not defined o type error con params
 
@@ -758,8 +784,8 @@ En Next.js 15, `params` es una Promise. Asegurarse de usar `await`:
 
 ```typescript
 // En cualquier page.tsx o layout.tsx
-export default async function Page({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
   // ...
 }
 ```
