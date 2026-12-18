@@ -1,6 +1,14 @@
 /** @type {import('next').NextConfig} */
 
+const path = require('path');
+
 const nextConfig = {
+  // Raíz del workspace para el file tracing del build.
+  // Sin esto, Next infiere la raíz subiendo hasta encontrar un lockfile y puede
+  // elegir el directorio padre (si hay un package-lock.json suelto ahí),
+  // incluyendo archivos ajenos en el bundle de producción.
+  outputFileTracingRoot: path.join(__dirname),
+
   // Optimización de imágenes
   images: {
     formats: ['image/avif', 'image/webp'],
