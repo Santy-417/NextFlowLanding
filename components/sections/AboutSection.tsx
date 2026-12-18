@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { motion } from 'framer-motion';
 
 const FOUNDERS = [
@@ -124,9 +125,12 @@ export default function AboutSection() {
 
                 {/* Image area */}
                 <div style={{ position: 'relative', height: '380px', overflow: 'hidden', background: '#0d0c18' }}>
-                  <img
+                  <Image
                     src={founder.image}
                     alt={founder.name}
+                    width={1086}
+                    height={1448}
+                    sizes="300px"
                     style={{
                       width: '100%', height: '100%',
                       objectFit: 'contain', objectPosition: 'center bottom',

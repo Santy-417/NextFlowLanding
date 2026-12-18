@@ -356,7 +356,7 @@ export function ChatInterface() {
         <AnimatePresence>
           {!isBlocked && chipsVisible && (
             <motion.div
-              initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: reduce ? 0 : -4 }}
               transition={{ duration: 0.2 }}

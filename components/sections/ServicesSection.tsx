@@ -3,8 +3,16 @@
 import type { ElementType } from 'react';
 import { motion } from 'framer-motion';
 import { Box, Container, Typography, Grid, Card, CardContent } from '@mui/material';
-import * as Icons from '@mui/icons-material';
+import AccountTree from '@mui/icons-material/AccountTree';
+import Code from '@mui/icons-material/Code';
+import Lightbulb from '@mui/icons-material/Lightbulb';
+import People from '@mui/icons-material/People';
+import Psychology from '@mui/icons-material/Psychology';
+import Storage from '@mui/icons-material/Storage';
 import { getAllServices } from '@/data/services';
+
+// Solo los iconos que usa data/services.ts: importar la librería completa sumaba 1,5 MB a la página.
+const icons: Record<string, ElementType> = { AccountTree, Code, Lightbulb, People, Psychology, Storage };
 
 export default function ServicesSection() {
   const services = getAllServices();
@@ -102,7 +110,7 @@ export default function ServicesSection() {
         {/* Grid de servicios */}
         <Grid container spacing={3}>
           {services.map((service, index) => {
-            const IconComponent = (Icons as Record<string, ElementType>)[service.icon] || Icons.Code;
+            const IconComponent = icons[service.icon] ?? Code;
 
             return (
               <Grid item xs={12} sm={6} md={4} key={service.id}>
@@ -145,6 +153,7 @@ export default function ServicesSection() {
                       <Box sx={{ position: 'relative', height: '160px', overflow: 'hidden', background: '#0d0c18', flexShrink: 0 }}>
                         <Box
                           component="img"
+                          loading="lazy"
                           src={service.image}
                           alt={service.title}
                           className="service-img"

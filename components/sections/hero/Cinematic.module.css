@@ -1,0 +1,17 @@
+.hero { position: relative; }
+
+.zone { position: absolute; left: 0; width: 1px; visibility: hidden; pointer-events: none; }
+.open { top: 0; height: calc((100% - 100lvh) * 0.4); }
+.mark { top: calc((100% - 100lvh) * 0.4); bottom: 100lvh; }
+/* Versión estática: el logotipo grande sale pronto de la pantalla. */
+.hero:has([data-still='true']) .open { height: 45svh; }
+.hero:has([data-still='true']) .mark { display: none; }
+
+/* El encabezado global se integra con la escena sin modificar su componente. */
+body:has(.hero) > header > div { max-width: none; padding-inline: clamp(20px, 4.4vw, 72px); }
+body:has(.hero:not([data-nav='solid'])) > header { background-color: transparent; border-bottom-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body:has(.hero) > header a:has(img) { transition: opacity 0.3s, visibility 0.3s; }
+body:has(.hero[data-nav='open']) > header a:has(img) { opacity: 0; visibility: hidden; }
+
+/* El menú móvil bloquea el scroll con overflow: hidden, y eso rompería el escenario fijo. */
+body:has(.hero) { overflow: clip visible !important; }

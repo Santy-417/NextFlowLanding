@@ -40,18 +40,10 @@ export default function Header() {
       position="fixed"
       elevation={0}
       sx={{
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
+        backgroundColor: 'rgba(9, 9, 12, 0.92)',
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
-        borderBottom: isScrolled
-          ? '1px solid transparent'
-          : '1px solid transparent',
-        borderImage: isScrolled
-          ? 'linear-gradient(90deg, #C026D3, #E879F9, #06B6D4) 1'
-          : 'none',
-        boxShadow: isScrolled
-          ? '0 4px 30px rgba(168, 85, 247, 0.1)'
-          : 'none',
+        borderBottom: '1px solid #242429',
         transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
     >
@@ -70,7 +62,7 @@ export default function Header() {
             sx={{
               display: 'flex',
               alignItems: 'center',
-              flexGrow: 0,
+              flexGrow: 1,
               cursor: 'pointer',
               textDecoration: 'none',
               position: 'relative',
@@ -82,7 +74,6 @@ export default function Header() {
               },
               '&:hover': {
                 transform: 'scale(1.05)',
-                filter: 'drop-shadow(0 0 12px rgba(192, 38, 211, 0.5))',
               },
             }}
           >
@@ -101,8 +92,8 @@ export default function Header() {
               display: { xs: 'none', md: 'flex' },
               gap: 2,
               flexGrow: 1,
-              justifyContent: 'center',
-              mx: 4,
+              justifyContent: 'flex-end',
+              mx: 0,
             }}
           >
             {navItems.map((item) => (
@@ -123,43 +114,7 @@ export default function Header() {
                   position: 'relative',
                   overflow: 'hidden',
                   transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                  '&::before': {
-                    content: '""',
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    background: 'linear-gradient(90deg, rgba(192, 38, 211, 0.1), rgba(6, 182, 212, 0.1))',
-                    opacity: 0,
-                    transition: 'opacity 0.3s ease',
-                  },
-                  '&::after': {
-                    content: '""',
-                    position: 'absolute',
-                    bottom: 0,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    width: 0,
-                    height: '2px',
-                    background: 'linear-gradient(90deg, #C026D3, #E879F9, #06B6D4)',
-                    transition: 'width 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
-                  },
-                  '&:hover': {
-                    backgroundColor: 'transparent',
-                    opacity: 1,
-                    background: 'linear-gradient(90deg, #C026D3, #E879F9, #06B6D4)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    backgroundClip: 'text',
-                    transform: 'translateY(-2px)',
-                    '&::before': {
-                      opacity: 1,
-                    },
-                    '&::after': {
-                      width: '70%',
-                    },
-                  },
+                  '&:hover': { color: '#b6a4ff', background: 'transparent' },
                 }}
               >
                 {item.label}
@@ -180,7 +135,6 @@ export default function Header() {
                 '&:hover': {
                   color: '#FFFFFF',
                   transform: 'scale(1.1)',
-                  filter: 'drop-shadow(0 0 8px rgba(168, 85, 247, 0.6))',
                   backgroundColor: 'rgba(168, 85, 247, 0.1)',
                 },
               }}
@@ -222,7 +176,7 @@ export default function Header() {
                   px: 3,
                   transition: 'all 0.3s ease',
                   '&:hover': {
-                    background: 'linear-gradient(90deg, rgba(192, 38, 211, 0.2), rgba(6, 182, 212, 0.2))',
+                    background: '#24232c',
                     transform: 'translateX(8px)',
                   },
                 }}

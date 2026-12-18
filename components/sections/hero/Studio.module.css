@@ -1,0 +1,6 @@
+.studio {overflow:clip;background:#09090c;color:#fafafa;color-scheme:dark}
+.demo {scroll-margin-top:68px;border-top:1px solid #27272c;padding:64px 5%;text-align:center}
+.demo h2 {font:600 clamp(34px,4vw,60px)/1.08 var(--font-space-grotesk),sans-serif;letter-spacing:-.055em}
+.demo > div > p {margin:16px auto 32px;max-width:560px}
+.chat {width:100%;max-width:760px;height:clamp(380px,48vh,500px);display:flex;flex-direction:column;margin:auto;text-align:left}
+@media(prefers-reduced-motion:reduce){.demo > div {opacity:1!important;transform:none!important}}

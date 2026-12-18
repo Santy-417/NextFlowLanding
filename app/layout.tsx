@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Script from 'next/script';
 import { Space_Grotesk, Manrope } from 'next/font/google';
+import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter';
 import Providers from '@/components/providers/Providers';
 import './globals.css';
 
@@ -87,7 +88,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body suppressHydrationWarning className={`${spaceGrotesk.variable} ${manrope.variable}`}>
-        <Providers>{children}</Providers>
+        {/* Reúne los estilos de MUI en <head>: dentro del body rompían la hidratación en equipos lentos. */}
+        <AppRouterCacheProvider>
+          <Providers>{children}</Providers>
+        </AppRouterCacheProvider>
 
         {/* Google Analytics — afterInteractive para no bloquear el render */}
         {GA_ID && (
