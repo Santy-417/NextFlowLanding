@@ -48,26 +48,66 @@ npm run pm2:status   # Ver estado de todos los procesos PM2
 
 ## Flujo de Trabajo con Git
 
-### `main` es la única rama
+### Dos ramas: `desarrollo` y `main`
 
-Desde el **2026-12-18** el repositorio está centralizado en una sola rama: **`main`**. Es a la vez la rama de desarrollo, de pruebas y de despliegue. Todo el trabajo se hace y se integra ahí.
+Desde el **2026-12-18** el repositorio tiene exactamente **dos ramas**:
 
-Las ramas por persona y por feature (`samuel-aristizabal`, `santiago-chavarro`, `diego-gil`, `feat/pricing-section`) fueron absorbidas en `main` y **eliminadas** del remoto. No recrearlas.
+| Rama | Propósito | Quién escribe ahí |
+|------|-----------|-------------------|
+| **`desarrollo`** | Rama de trabajo. Todos los cambios, pruebas y desarrollos. | Santiago, Samuel y Diego, a diario |
+| **`main`** | **Solo producción.** Refleja lo que está desplegado en Hostinger. | Nadie directamente: solo recibe merges desde `desarrollo` |
+
+**Nunca se commitea directo a `main`.** `main` solo avanza cuando `desarrollo` está probado y listo para desplegar.
+
+Las ramas por persona y por feature (`samuel-aristizabal`, `santiago-chavarro`, `diego-gil`, `feat/pricing-section`) fueron absorbidas y **eliminadas** del remoto. No recrearlas.
+
+### Trabajo diario (en `desarrollo`)
+
+```bash
+git checkout desarrollo
+git pull --rebase origin desarrollo
+# ... trabajar ...
+npm run type-check                 # debe pasar antes de subir
+git add -A && git commit -m "..."
+git push origin desarrollo
+```
 
 **Reglas**:
 - No crear ramas nuevas salvo acuerdo explícito del equipo.
-- Antes de empezar a trabajar: `git pull --rebase origin main`.
-- Antes de hacer push: `npm run type-check` **debe** pasar. El build de producción falla ante errores de tipo, y un push roto va directo a la rama de despliegue.
-- Commits pequeños y frecuentes, para reducir conflictos entre Santiago, Samuel y Diego trabajando sobre la misma rama.
+- Commits pequeños y frecuentes: los tres trabajan sobre la misma rama, así se reducen los conflictos.
+- `npm run type-check` debe pasar antes de cada push.
+
+### Promover a producción (`desarrollo` → `main`)
+
+Cuando lo que hay en `desarrollo` está probado y se quiere desplegar:
+
+```bash
+git checkout desarrollo
+git pull --rebase origin desarrollo
+npm run build                      # debe compilar sin errores
+
+git checkout main
+git pull origin main
+git merge --no-ff desarrollo -m "release: <qué incluye>"
+git push origin main
+```
+
+Después, desplegar en el servidor (ver [Deployment](#deployment)).
+
+Tras el release, volver a `desarrollo` para seguir trabajando:
+
+```bash
+git checkout desarrollo
+```
 
 ### Sincronizar un clon que todavía tiene las ramas viejas
 
 Quien tenga un clon anterior a la consolidación seguirá viendo las ramas borradas en local; si hace push desde una de ellas, **GitHub la recrea**. Para alinear el clon:
 
 ```bash
-git checkout main
-git pull --rebase origin main
 git fetch --prune                  # borra las referencias remotas muertas
+git checkout desarrollo            # la rama de trabajo
+git pull --rebase origin desarrollo
 git branch -D samuel-aristizabal santiago-chavarro diego-gil feat/pricing-section
 npm install                        # el lockfile cambió
 ```
@@ -75,7 +115,7 @@ npm install                        # el lockfile cambió
 Si hay trabajo local sin subir en alguna de esas ramas, rescatarlo **antes** de borrarla:
 
 ```bash
-git checkout main
+git checkout desarrollo
 git cherry-pick <sha-del-commit>
 ```
 
@@ -582,7 +622,7 @@ Los proyectos usan **nombres en código** para preservar la privacidad de los cl
 
 ### Hostinger con PM2
 
-El proyecto está configurado para deploy en Hostinger usando PM2. **Se despliega siempre desde `main`**, que es la única rama del repositorio (ver [Flujo de Trabajo con Git](#flujo-de-trabajo-con-git)).
+El proyecto está configurado para deploy en Hostinger usando PM2. **Se despliega siempre desde `main`**, que es la rama de producción. El trabajo del día a día va en `desarrollo` y llega a `main` solo mediante un merge de release (ver [Flujo de Trabajo con Git](#flujo-de-trabajo-con-git)).
 
 1. SSH al servidor
 2. Clonar/pull el repo (rama `main`)
@@ -599,7 +639,7 @@ npm run build
 npm run pm2:restart
 ```
 
-**IMPORTANTE**: como `main` es a la vez la rama de desarrollo y la de despliegue, verificar que `npm run build` termine sin errores **antes** de reiniciar PM2. Si el build falla, el proceso anterior sigue sirviendo la versión buena; no reiniciar hasta corregirlo.
+**IMPORTANTE**: verificar que `npm run build` termine sin errores **antes** de reiniciar PM2. Si el build falla, el proceso anterior sigue sirviendo la versión buena; no reiniciar hasta corregirlo.
 
 ### Variables de Entorno en Producción
 
