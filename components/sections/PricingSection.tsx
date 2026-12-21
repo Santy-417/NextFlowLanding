@@ -4,18 +4,31 @@ import { useEffect, useRef, useState } from 'react'
 import { brandFonts } from '@/components/conceptos/kit/fonts'
 import { formatCOP, getPlanCredit, pricingComparison, pricingRules } from '@/data/pricing'
 import { trackEvent } from '@/lib/analytics'
-import { Sample } from './pricing/Sample'
+import { PlanCover } from './pricing/PlanCover'
 import { createMorph } from './pricing/morph'
 import { cost, plans, questions, recommend } from './pricing/guide'
 import s from './pricing/plans.module.css'
 
-const stages=['Descubre','Explora','Compara']
+const stages=['Descubre','Elige','Compara']
 const whatsapp=process.env.NEXT_PUBLIC_WHATSAPP ?? '573159138270'
+
+function contact(index:number){
+  const plan=plans[index]
+  const message=plan.price
+    ? 'Hola, NextFlow. Me interesa la cotización '+plan.name+' ('+cost(index)+' COP). ¿Podrían resolver mis dudas y contarme cómo adquirirla?'
+    : 'Hola, NextFlow. Quiero solicitar la cotización gratuita para mi negocio. ¿Cómo empezamos?'
+  return {
+    href:'https://wa.me/'+whatsapp+'?text='+encodeURIComponent(message),
+    target:'_blank', rel:'noopener noreferrer',
+    onClick:()=>trackEvent('cta_click',{source:'pricing_section',plan:plan.id}),
+  }
+}
 
 export default function PricingSection(){
   const [step,setStep]=useState(0)
   const [answers,setAnswers]=useState<number[]>([])
   const [pair,setPair]=useState([2,1])
+  const [preview,setPreview]=useState<number | null>(null)
   const [paused,setPaused]=useState(false)
   const [value,setValue]=useState(formatCOP(3000000))
   const [days,setDays]=useState(15)
@@ -30,8 +43,6 @@ export default function PricingSection(){
   const result=answer===3?recommend(answers):null
   const question=questions[answer]
   const amount=Number(value.replace(/\D/g,''))
-  const message='Hola, NextFlow. Quiero cotizar mi proyecto con el plan '+plan.name+'.'
-  const destination='https://wa.me/'+whatsapp+'?text='+encodeURIComponent(message)
 
   useEffect(()=>{
     scene.current=createMorph(canvas.current!)
@@ -51,6 +62,7 @@ export default function PricingSection(){
   function move(next:number){
     const rect=canvas.current?.getBoundingClientRect()
     if(rect&&next!==step) previousCenter.current=rect.top+rect.height/2
+    setPreview(null)
     setStep(next)
     requestAnimationFrame(()=>{
       const top=section.current?.getBoundingClientRect().top??0
@@ -86,7 +98,7 @@ export default function PricingSection(){
       <div className={s.layout}>
         <div className={s.controls}>
           <h2 id="plan-title" ref={heading} tabIndex={-1} aria-live="polite">
-            {step===0?(result?<>Empieza con<br/><em>{plans[result.pick].name}.</em></>:<>{question[0]}<br/><em>{question[1]}</em></>):step===1?<>Abre tu <em>cotización.</em></>:<>¿Cuánto <em>pagarías?</em></>}
+            {step===0?(result?<>Empieza con<br/><em>{plans[result.pick].name}.</em></>:<>{question[0]}<br/><em>{question[1]}</em></>):step===1?<>Elige tu <em>plan.</em></>:<>¿Cuánto <em>pagarías?</em></>}
           </h2>
           {step===0&&!result&&<>
             <p>{['Responde tres preguntas para elegir cómo cotizar tu proyecto.','Piensa en las personas y herramientas que participan.','Este pago cubre la preparación de la propuesta. El desarrollo tiene otro precio.'][answer]}</p>
@@ -99,16 +111,16 @@ export default function PricingSection(){
             {result.hint&&<p className={s.hint}>{result.hint}</p>}
           </>}
           {step===1&&<>
-            <p>Explora lo que recibirías si quisieras automatizar los pedidos de Lúma, nuestra tienda de ejemplo.</p>
-            <div className={s.shelf}>{plans.map((p,i)=>
-              <button type="button" key={p.id} aria-pressed={selected===i} onClick={()=>choose(i)}>
+            <p>Elige un plan para hablar con nosotros por WhatsApp y solicitar tu cotización.</p>
+            <div className={s.shelf} onPointerLeave={()=>setPreview(null)}>{plans.map((p,i)=>
+              <a key={p.id} {...contact(i)} aria-label={p.name+' por WhatsApp'} data-active={(preview??selected)===i} onPointerMove={e=>{if(e.pointerType==='mouse')setPreview(i)}} onFocus={()=>setPreview(i)} onBlur={()=>setPreview(null)}>
                 <span><strong>{p.name}</strong><sub>{p.tagline}</sub></span>
-                <b>{cost(i)}</b>
-              </button>)}</div>
-            <p className={s.hint}>{plan.deliveryTime} · {plan.priceNote} {result?' · Sugerido según tus respuestas: '+plans[result.pick].name:''}</p>
+                <b>{cost(i)} ↗</b>
+              </a>)}</div>
+            <p className={s.hint}>{plans[preview??selected].deliveryTime} · {plans[preview??selected].priceNote} {result?' · Sugerido según tus respuestas: '+plans[result.pick].name:''}</p>
           </>}
           {step===2&&<>
-            <p>Simula el mismo proyecto con dos cotizaciones. Elige el plan que prefieras en las tarjetas.</p>
+            <p>Simula el mismo proyecto con dos cotizaciones. Selecciona un plan en cada tarjeta para comparar los costos.</p>
             <label>Valor de ejemplo del proyecto en COP
               <input type="text" inputMode="numeric" value={value}
                 onFocus={e=>e.currentTarget.select()} onBlur={()=>setValue(formatCOP(amount))}
@@ -131,7 +143,7 @@ export default function PricingSection(){
             </div>
             <button type="button" className={s.pause} aria-label={paused?'Reanudar movimiento':'Pausar movimiento'} onClick={()=>setPaused(!paused)}>{paused?'▶':'Ⅱ'}</button>
           </>}
-          {step===1&&<div className={s.material}><Sample id={plan.id} key={plan.id}/></div>}
+          {step===1&&<div className={s.material}><PlanCover index={preview??selected} key={preview??selected}/></div>}
           {step===2&&<div className={s.cards}>{pair.map((i,n)=>{
             const p=plans[i]
             const credit=days<=30?getPlanCredit(p,amount):0
@@ -144,7 +156,7 @@ export default function PricingSection(){
               <strong>{cost(i)}</strong><p>{p.tagline} · {p.deliveryTime}</p>
               <dl>{[['Crédito aplicado',credit],['Saldo del proyecto',remaining],['Total con cotización',remaining+p.price]].map(([label,cop])=>
                 <div key={label}><dt>{label}</dt><dd>{amount?formatCOP(Number(cop)):'—'}</dd></div>)}</dl>
-              <button type="button" aria-pressed={n===0} onClick={()=>choose(i)}>{n?'Elegir plan':'✓ Elegido'}</button>
+              <a className={s.primary} {...contact(i)} aria-label={p.name+' por WhatsApp'}>WhatsApp ↗</a>
             </article>
           })}</div>}
         </div>
@@ -153,16 +165,17 @@ export default function PricingSection(){
           {step===0&&!result&&answer>0&&<button type="button" className={s.link} onClick={()=>{setAnswers(answers.slice(0,-1));move(0)}}>← Atrás</button>}
           {step===0&&!result&&<button className={s.link} type="button" onClick={()=>move(1)}>Ver los planes →</button>}
           {step===0&&result&&<>
-            <button type="button" className={s.primary} onClick={()=>{choose(result.pick);move(1)}}>Explorar {plans[result.pick].name} →</button>
+            <a className={s.primary} {...contact(result.pick)}>{plans[result.pick].name} por WhatsApp ↗</a>
+            <button type="button" className={s.link} onClick={()=>{choose(result.pick);move(1)}}>Ver planes →</button>
             <button type="button" className={s.link} onClick={()=>{setAnswers(answers.slice(0,-1));move(0)}}>Cambiar respuestas</button>
           </>}
           {step===1&&<>
-            <button type="button" className={s.primary} onClick={()=>move(2)}>Simular el pago →</button>
+            <a className={s.primary} {...contact(selected)}>{plan.name} por WhatsApp ↗</a>
+            <button type="button" className={s.link} onClick={()=>move(2)}>Comparar costos →</button>
             <button type="button" className={s.link} onClick={()=>move(0)}>← Diagnóstico</button>
           </>}
           {step===2&&<>
-            <a className={s.primary} href={destination} target="_blank" rel="noopener noreferrer" onClick={()=>trackEvent('cta_click',{source:'pricing_section',plan:plan.id})}>{plan.name} por WhatsApp ↗</a>
-            <a className={s.link} href="#contact">Formulario de contacto</a>
+            <button type="button" className={s.link} onClick={()=>move(1)}>← Volver a los planes</button>
           </>}
         </div>
       </div>
@@ -170,12 +183,11 @@ export default function PricingSection(){
         <p>Precios de cotización en COP. El desarrollo se cotiza aparte.</p>
         <details><summary>Comparar los cuatro planes</summary>
           <div className={s.table} tabIndex={0}><table><thead><tr><th>Incluye</th>{plans.map(p=><th key={p.id}>{p.name}</th>)}</tr></thead>
-            <tbody>{pricingComparison.map(row=><tr key={row.label}><th>{row.label}</th>{row.values.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody>
+            <tbody>{pricingComparison.filter(row=>['Precio','Tiempo de entrega','Crédito al proyecto','Precio que recibes'].includes(row.label)).map(row=><tr key={row.label}><th>{row.label}</th>{row.values.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody>
           </table></div>
         </details>
-        <details><summary>Entregables y condiciones</summary>
-          <div className={s.rules}>{plans.map(p=><div key={p.id}><h4>{p.name}</h4><ul>{p.features.map(f=><li key={f}>{f}</li>)}</ul></div>)}
-          {pricingRules.map(rule=><div key={rule.title}><h4>{rule.title}</h4><p>{rule.description}</p></div>)}</div>
+        <details><summary>Condiciones comerciales</summary>
+          <div className={s.rules}>{pricingRules.map(rule=><div key={rule.title}><h4>{rule.title}</h4><p>{rule.description}</p></div>)}</div>
         </details>
       </div>
     </div>

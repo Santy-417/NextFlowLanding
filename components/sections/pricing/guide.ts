@@ -24,9 +24,9 @@ export const questions=[
 ] as const
 const reasons=[
   'Un rango orientativo te permite decidir si avanzas. Incluye una cotización por empresa.',
-  'Recibes un documento con módulos, tiempos y precio sin tener que agendar una reunión larga.',
-  'Puedes contrastar dos formas de ejecutar el proyecto con sus costos y etapas en una reunión de descubrimiento.',
-  'Puedes navegar una versión de prueba antes de decidir. Incluye también el análisis de Estratégica.',
+  'Te conviene si buscas claridad sobre el alcance y la inversión sin una reunión larga.',
+  'Te conviene si quieres conversar con el equipo y comparar alternativas antes de invertir.',
+  'Te conviene si necesitas probar la idea con tu equipo antes de aprobar la inversión.',
 ]
 const missing=['','el documento de alcance','la reunión con dos alternativas','el prototipo navegable']
 const sizes:ProjectSize[]=['small','medium','large']
