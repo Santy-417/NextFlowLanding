@@ -83,7 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Deshabilitar scroll restoration automática del browser */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `if(history.scrollRestoration)history.scrollRestoration='manual';window.scrollTo(0,0);`,
+            __html: `if(history.scrollRestoration)history.scrollRestoration='manual';if(!location.hash)window.scrollTo(0,0);`,
           }}
         />
       </head>

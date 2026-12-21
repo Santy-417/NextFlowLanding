@@ -4,7 +4,11 @@ import { useMemo, useState } from 'react';
 import type { ElementType } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Box, Container, Typography, Grid, Button, TextField } from '@mui/material';
-import * as Icons from '@mui/icons-material';
+import EventAvailable from '@mui/icons-material/EventAvailable';
+import TrendingUp from '@mui/icons-material/TrendingUp';
+import SmartToy from '@mui/icons-material/SmartToy';
+import Description from '@mui/icons-material/Description';
+import Info from '@mui/icons-material/Info';
 import CheckIcon from '@mui/icons-material/Check';
 import RemoveIcon from '@mui/icons-material/Remove';
 import {
@@ -20,6 +24,7 @@ import {
 import type { PricingNeed, ProjectSize } from '@/types/pricing.types';
 import { trackEvent } from '@/lib/analytics';
 
+const ruleIcons: Record<string, ElementType> = { EventAvailable, TrendingUp, SmartToy, Description };
 const DEFAULT_PROJECT_VALUE = 3000000;
 
 /** Chip de filtro, mismo lenguaje visual que los filtros de ProjectsSection */
@@ -909,7 +914,7 @@ export default function PricingSection() {
             <Grid container spacing={2.5}>
               {pricingRules.map((rule) => {
                 const IconComponent =
-                  (Icons as Record<string, ElementType>)[rule.icon] || Icons.Info;
+                  ruleIcons[rule.icon] || Info;
                 return (
                   <Grid item xs={12} sm={6} md={3} key={rule.title}>
                     <Box
