@@ -1,985 +1,183 @@
-'use client';
+'use client'
 
-import { useMemo, useState } from 'react';
-import type { ElementType } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Box, Container, Typography, Grid, Button, TextField } from '@mui/material';
-import EventAvailable from '@mui/icons-material/EventAvailable';
-import TrendingUp from '@mui/icons-material/TrendingUp';
-import SmartToy from '@mui/icons-material/SmartToy';
-import Description from '@mui/icons-material/Description';
-import Info from '@mui/icons-material/Info';
-import CheckIcon from '@mui/icons-material/Check';
-import RemoveIcon from '@mui/icons-material/Remove';
-import {
-  getAllPlans,
-  getFilteredPlans,
-  formatCOP,
-  getPlanCredit,
-  pricingComparison,
-  pricingRules,
-  NEED_FILTERS,
-  SIZE_FILTERS,
-} from '@/data/pricing';
-import type { PricingNeed, ProjectSize } from '@/types/pricing.types';
-import { trackEvent } from '@/lib/analytics';
+import { useEffect, useRef, useState } from 'react'
+import { brandFonts } from '@/components/conceptos/kit/fonts'
+import { formatCOP, getPlanCredit, pricingComparison, pricingRules } from '@/data/pricing'
+import { trackEvent } from '@/lib/analytics'
+import { Sample } from './pricing/Sample'
+import { createMorph } from './pricing/morph'
+import { cost, plans, questions, recommend } from './pricing/guide'
+import s from './pricing/plans.module.css'
 
-const ruleIcons: Record<string, ElementType> = { EventAvailable, TrendingUp, SmartToy, Description };
-const DEFAULT_PROJECT_VALUE = 3000000;
+const stages=['Descubre','Explora','Compara']
+const whatsapp=process.env.NEXT_PUBLIC_WHATSAPP ?? '573159138270'
 
-/** Chip de filtro, mismo lenguaje visual que los filtros de ProjectsSection */
-function FilterChip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Box
-      component="button"
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      sx={{
-        px: 2.25,
-        py: 0.75,
-        borderRadius: '50px',
-        border: active ? '1px solid rgba(139,92,246,0.6)' : '1px solid rgba(255,255,255,0.1)',
-        background: active ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.03)',
-        color: active ? '#C4B5FD' : 'rgba(209,213,219,0.65)',
-        fontSize: '0.8rem',
-        fontWeight: active ? 600 : 400,
-        fontFamily: 'inherit',
-        cursor: 'pointer',
-        transition: 'all 0.2s ease',
-        outline: 'none',
-        '&:hover': {
-          borderColor: 'rgba(139,92,246,0.4)',
-          color: '#C4B5FD',
-          background: 'rgba(139,92,246,0.08)',
-        },
-      }}
-    >
-      {label}
-    </Box>
-  );
-}
+export default function PricingSection(){
+  const [step,setStep]=useState(0)
+  const [answers,setAnswers]=useState<number[]>([])
+  const [pair,setPair]=useState([2,1])
+  const [paused,setPaused]=useState(false)
+  const [value,setValue]=useState(formatCOP(3000000))
+  const [days,setDays]=useState(15)
+  const canvas=useRef<HTMLCanvasElement>(null)
+  const section=useRef<HTMLElement>(null)
+  const scene=useRef<ReturnType<typeof createMorph>>(null)
+  const previousCenter=useRef<number | null>(null)
+  const heading=useRef<HTMLHeadingElement>(null)
+  const [selected,alternative]=pair
+  const plan=plans[selected]
+  const answer=answers.length
+  const result=answer===3?recommend(answers):null
+  const question=questions[answer]
+  const amount=Number(value.replace(/\D/g,''))
+  const message='Hola, NextFlow. Quiero cotizar mi proyecto con el plan '+plan.name+'.'
+  const destination='https://wa.me/'+whatsapp+'?text='+encodeURIComponent(message)
 
-export default function PricingSection() {
-  const [need, setNeed] = useState<PricingNeed | 'all'>('all');
-  const [size, setSize] = useState<ProjectSize | 'all'>('all');
-  const [projectValue, setProjectValue] = useState<string>(String(DEFAULT_PROJECT_VALUE));
+  useEffect(()=>{
+    scene.current=createMorph(canvas.current!)
+    return ()=>scene.current?.destroy()
+  },[])
+  useEffect(()=>{
+    scene.current?.show(step,answer,paused)
+    const node=canvas.current
+    if(node&&previousCenter.current!==null&&!paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const rect=node.getBoundingClientRect()
+      const delta=previousCenter.current-(rect.top+rect.height/2)
+      if(Math.abs(delta)>10)node.animate([{transform:'translateY('+delta+'px)'},{transform:'none'}],{duration:780,easing:'cubic-bezier(.23,.72,.23,1)'})
+    }
+    previousCenter.current=null
+  },[step,answer,paused])
 
-  const allPlans = getAllPlans();
-  const plans = getFilteredPlans(need, size);
+  function move(next:number){
+    const rect=canvas.current?.getBoundingClientRect()
+    if(rect&&next!==step) previousCenter.current=rect.top+rect.height/2
+    setStep(next)
+    requestAnimationFrame(()=>{
+      const top=section.current?.getBoundingClientRect().top??0
+      if(top<20||top>125)section.current?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+      heading.current?.focus({preventScroll:true})
+    })
+  }
+  function answerWith(i:number){
+    const updated=[...answers,i]
+    setAnswers(updated)
+    if(updated.length===3){
+      const {pick,other}=recommend(updated)
+      setPair([pick,other])
+    }
+    move(0)
+  }
+  function choose(i:number){
+    setPair([i,i===alternative?selected:alternative])
+  }
+  function reset(){
+    setAnswers([]);setPair([2,1]);setDays(15);setValue(formatCOP(3000000));move(0)
+  }
 
-  /** Índices (en el orden original) de los planes visibles, para la tabla comparativa */
-  const visibleIndexes = useMemo(
-    () => plans.map((plan) => allPlans.findIndex((p) => p.id === plan.id)),
-    [plans, allPlans]
-  );
-
-  const numericValue = Math.max(Number(projectValue.replace(/\D/g, '')) || 0, 0);
-  const paidPlans = allPlans.filter((plan) => plan.price > 0);
-
-  const scrollTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const handlePlanClick = (planId: string) => {
-    trackEvent('cta_click', { source: 'pricing_section', plan: planId });
-    scrollTo(planId === 'gratis' ? 'hero-section' : 'contact');
-  };
-
-  return (
-    <section
-      id="pricing"
-      style={{
-        position: 'relative',
-        width: '100%',
-        background: '#0e0e14',
-        paddingTop: '100px',
-        paddingBottom: '100px',
-      }}
-    >
-      {/* Fondo radial sutil */}
-      <Box
-        aria-hidden="true"
-        sx={{
-          position: 'absolute',
-          inset: 0,
-          background:
-            'radial-gradient(ellipse 70% 50% at 50% 0%, rgba(139,92,246,0.1) 0%, transparent 60%)',
-          pointerEvents: 'none',
-          zIndex: 0,
-        }}
-      />
-
-      <Container maxWidth="lg" sx={{ position: 'relative', zIndex: 1 }}>
-        {/* ---------- Encabezado ---------- */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.7 }}
-        >
-          <Box sx={{ textAlign: 'center', mb: 6 }}>
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 1.5,
-                mb: 1.5,
-              }}
-            >
-              <Box sx={{ width: '24px', height: '1px', bgcolor: 'rgba(139,92,246,0.4)' }} />
-              <Typography
-                sx={{
-                  fontSize: '11px',
-                  letterSpacing: '0.2em',
-                  color: 'rgba(139,92,246,0.8)',
-                  textTransform: 'uppercase',
-                  fontWeight: 600,
-                }}
-              >
-                COTIZACIONES
-              </Typography>
-              <Box sx={{ width: '24px', height: '1px', bgcolor: 'rgba(139,92,246,0.4)' }} />
-            </Box>
-
-            <Typography
-              variant="h2"
-              sx={{
-                fontSize: 'clamp(2rem, 4vw, 3.2rem)',
-                fontWeight: 700,
-                background: 'linear-gradient(to bottom, #FFFFFF 0%, rgba(255,255,255,0.65) 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                backgroundClip: 'text',
-                mb: 2,
-                letterSpacing: '-0.02em',
-              }}
-            >
-              Planes de cotización
-            </Typography>
-
-            <Typography
-              sx={{
-                color: 'rgba(209,213,219,0.65)',
-                fontSize: 'clamp(0.875rem, 1.2vw, 1rem)',
-                maxWidth: '620px',
-                mx: 'auto',
-                lineHeight: 1.7,
-              }}
-            >
-              Cuatro niveles según cuánto quieras ver antes de decidir. Lo que pagas por la
-              cotización se descuenta del proyecto si firmas en 30 días.
-            </Typography>
-          </Box>
-        </motion.div>
-
-        {/* ---------- Escalera de precios ---------- */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6, delay: 0.1 }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'stretch',
-              justifyContent: 'center',
-              flexWrap: 'wrap',
-              gap: { xs: 1, sm: 0 },
-              mb: 2,
-              borderRadius: '14px',
-              border: '1px solid rgba(255,255,255,0.07)',
-              background: 'rgba(255,255,255,0.03)',
-              backdropFilter: 'blur(8px)',
-              overflow: 'hidden',
-            }}
-          >
-            {allPlans.map((plan, index) => (
-              <Box
-                key={plan.id}
-                sx={{
-                  flex: '1 1 140px',
-                  textAlign: 'center',
-                  py: 2,
-                  px: 1.5,
-                  borderLeft: {
-                    xs: 'none',
-                    sm: index === 0 ? 'none' : '1px solid rgba(255,255,255,0.07)',
-                  },
-                }}
-              >
-                <Typography
-                  sx={{
-                    fontSize: '0.75rem',
-                    letterSpacing: '0.12em',
-                    textTransform: 'uppercase',
-                    color: 'rgba(156,163,175,0.8)',
-                    mb: 0.5,
-                  }}
-                >
-                  {plan.name}
-                </Typography>
-                <Typography
-                  sx={{
-                    fontSize: '1.25rem',
-                    fontWeight: 700,
-                    color: plan.price === 0 ? '#A78BFA' : '#FFFFFF',
-                  }}
-                >
-                  {plan.price === 0 ? 'Gratis' : formatCOP(plan.price)}
-                </Typography>
-              </Box>
-            ))}
-          </Box>
-
-          <Typography
-            sx={{
-              textAlign: 'center',
-              color: 'rgba(156,163,175,0.6)',
-              fontSize: '0.8rem',
-              mb: 7,
-            }}
-          >
-            Cada escalón suma algo al anterior. Precios en COP.
-          </Typography>
-        </motion.div>
-
-        {/* ---------- Filtros ---------- */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-        >
-          <Box
-            sx={{
-              borderRadius: '16px',
-              border: '1px solid rgba(255,255,255,0.07)',
-              background: 'rgba(255,255,255,0.03)',
-              backdropFilter: 'blur(8px)',
-              p: { xs: 2.5, md: 3.5 },
-              mb: 2,
-            }}
-          >
-            <Typography
-              variant="h3"
-              sx={{ color: '#FFFFFF', fontSize: '1.15rem', fontWeight: 600, mb: 0.75 }}
-            >
-              Encuentra el plan que encaja
-            </Typography>
-            <Typography sx={{ color: 'rgba(209,213,219,0.6)', fontSize: '0.85rem', mb: 3 }}>
-              Filtra por lo que necesita el cliente o por el tamaño del proyecto.
-            </Typography>
-
-            <Box sx={{ mb: 2.5 }}>
-              <Typography
-                sx={{
-                  fontSize: '11px',
-                  letterSpacing: '0.14em',
-                  textTransform: 'uppercase',
-                  color: 'rgba(156,163,175,0.75)',
-                  fontWeight: 600,
-                  mb: 1.25,
-                }}
-              >
-                ¿Qué necesita ver el cliente?
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap' }}>
-                {NEED_FILTERS.map((f) => (
-                  <FilterChip
-                    key={f.value}
-                    label={f.label}
-                    active={need === f.value}
-                    onClick={() => setNeed(f.value)}
-                  />
-                ))}
-              </Box>
-            </Box>
-
-            <Box>
-              <Typography
-                sx={{
-                  fontSize: '11px',
-                  letterSpacing: '0.14em',
-                  textTransform: 'uppercase',
-                  color: 'rgba(156,163,175,0.75)',
-                  fontWeight: 600,
-                  mb: 1.25,
-                }}
-              >
-                Tamaño del proyecto
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap' }}>
-                {SIZE_FILTERS.map((f) => (
-                  <FilterChip
-                    key={f.value}
-                    label={f.label}
-                    active={size === f.value}
-                    onClick={() => setSize(f.value)}
-                  />
-                ))}
-              </Box>
-            </Box>
-          </Box>
-
-          <Typography
-            aria-live="polite"
-            sx={{ color: 'rgba(156,163,175,0.7)', fontSize: '0.8rem', mb: 4, textAlign: 'center' }}
-          >
-            Mostrando {plans.length} de {allPlans.length} planes.
-          </Typography>
-        </motion.div>
-
-        {/* ---------- Cards de planes ---------- */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`${need}-${size}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-          >
-            {plans.length === 0 ? (
-              <Box
-                sx={{
-                  textAlign: 'center',
-                  py: 8,
-                  borderRadius: '16px',
-                  border: '1px dashed rgba(255,255,255,0.1)',
-                  background: 'rgba(255,255,255,0.02)',
-                }}
-              >
-                <Typography sx={{ color: 'rgba(209,213,219,0.7)', fontSize: '0.95rem' }}>
-                  Ningún plan coincide con esos filtros. Escríbenos y armamos algo a tu medida.
-                </Typography>
-              </Box>
-            ) : (
-              <Grid container spacing={3}>
-                {plans.map((plan, index) => (
-                  <Grid item xs={12} sm={6} md={plans.length >= 4 ? 3 : 12 / plans.length} key={plan.id}>
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.45, delay: index * 0.07 }}
-                      style={{ height: '100%' }}
-                    >
-                      <Box
-                        sx={{
-                          position: 'relative',
-                          height: '100%',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          p: 3,
-                          borderRadius: '16px',
-                          background: plan.highlighted
-                            ? 'linear-gradient(135deg, rgba(168,85,247,0.12) 0%, rgba(236,72,153,0.08) 100%)'
-                            : 'rgba(255,255,255,0.03)',
-                          border: plan.highlighted
-                            ? '1px solid rgba(168,85,247,0.3)'
-                            : '1px solid rgba(255,255,255,0.08)',
-                          backdropFilter: 'blur(8px)',
-                          transition:
-                            'transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease',
-                          '&:hover': {
-                            transform: 'translateY(-6px)',
-                            borderColor: plan.highlighted
-                              ? 'rgba(168,85,247,0.5)'
-                              : 'rgba(139,92,246,0.35)',
-                            boxShadow: plan.highlighted
-                              ? '0 20px 50px rgba(168,85,247,0.25)'
-                              : '0 16px 48px rgba(0,0,0,0.4)',
-                          },
-                        }}
-                      >
-                        {plan.highlighted && (
-                          <Box
-                            sx={{
-                              position: 'absolute',
-                              top: 12,
-                              right: 12,
-                              fontSize: '0.6rem',
-                              fontWeight: 700,
-                              letterSpacing: '0.1em',
-                              textTransform: 'uppercase',
-                              color: '#fff',
-                              background: 'linear-gradient(135deg, #A855F7, #E879F9)',
-                              px: 1,
-                              py: 0.25,
-                              borderRadius: '4px',
-                            }}
-                          >
-                            MÁS ELEGIDO
-                          </Box>
-                        )}
-
-                        {/* Nombre y tagline */}
-                        <Typography
-                          sx={{
-                            fontSize: '0.7rem',
-                            letterSpacing: '0.16em',
-                            textTransform: 'uppercase',
-                            color: plan.highlighted ? '#E879F9' : 'rgba(139,92,246,0.9)',
-                            fontWeight: 700,
-                            mb: 1,
-                          }}
-                        >
-                          {plan.name}
-                        </Typography>
-                        <Typography
-                          variant="h3"
-                          sx={{
-                            color: '#FFFFFF',
-                            fontSize: '1.05rem',
-                            fontWeight: 600,
-                            lineHeight: 1.35,
-                            mb: 2.5,
-                          }}
-                        >
-                          {plan.tagline}
-                        </Typography>
-
-                        {/* Precio */}
-                        <Box sx={{ mb: 0.75, display: 'flex', alignItems: 'baseline', gap: 0.75, flexWrap: 'wrap' }}>
-                          <Typography
-                            sx={{
-                              fontSize: '1.9rem',
-                              fontWeight: 700,
-                              color: '#FFFFFF',
-                              letterSpacing: '-0.02em',
-                              lineHeight: 1.1,
-                            }}
-                          >
-                            {plan.price === 0 ? 'Gratis' : formatCOP(plan.price)}
-                          </Typography>
-                          <Typography sx={{ fontSize: '0.75rem', color: 'rgba(156,163,175,0.8)' }}>
-                            {plan.price === 0 ? plan.priceNote : `COP · ${plan.priceNote}`}
-                          </Typography>
-                        </Box>
-
-                        {/* Crédito */}
-                        <Typography
-                          sx={{
-                            fontSize: '0.75rem',
-                            fontWeight: 600,
-                            color: plan.creditPercent > 0 ? '#4ADE80' : 'rgba(156,163,175,0.6)',
-                            mb: 2.5,
-                            minHeight: '18px',
-                          }}
-                        >
-                          {plan.creditPercent > 0
-                            ? `Se descuenta ${plan.creditPercent}% del proyecto`
-                            : 'Sin compromiso'}
-                        </Typography>
-
-                        {/* Features */}
-                        <Box component="ul" sx={{ pl: 0, m: 0, mb: 3, listStyle: 'none', flexGrow: 1 }}>
-                          {plan.features.map((feature, idx) => (
-                            <Box
-                              component="li"
-                              key={idx}
-                              sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, mb: 1 }}
-                            >
-                              <CheckIcon
-                                sx={{
-                                  fontSize: '15px',
-                                  color: plan.highlighted ? '#E879F9' : 'rgba(139,92,246,0.9)',
-                                  mt: '3px',
-                                  flexShrink: 0,
-                                }}
-                              />
-                              <Typography
-                                sx={{
-                                  color: 'rgba(209,213,219,0.8)',
-                                  fontSize: '0.825rem',
-                                  lineHeight: 1.6,
-                                }}
-                              >
-                                {feature}
-                              </Typography>
-                            </Box>
-                          ))}
-                        </Box>
-
-                        {/* Ideal para */}
-                        <Box
-                          sx={{
-                            pt: 2,
-                            mb: 2.5,
-                            borderTop: '1px solid rgba(255,255,255,0.07)',
-                          }}
-                        >
-                          <Typography
-                            sx={{
-                              fontSize: '0.75rem',
-                              color: 'rgba(156,163,175,0.85)',
-                              lineHeight: 1.6,
-                            }}
-                          >
-                            <Box component="span" sx={{ color: '#C4B5FD', fontWeight: 600 }}>
-                              Ideal para:{' '}
-                            </Box>
-                            {plan.idealFor}
-                          </Typography>
-                        </Box>
-
-                        {/* CTA */}
-                        <Button
-                          variant={plan.highlighted ? 'contained' : 'outlined'}
-                          onClick={() => handlePlanClick(plan.id)}
-                          sx={{
-                            textTransform: 'none',
-                            borderRadius: '50px',
-                            py: 1.1,
-                            fontSize: '0.875rem',
-                            fontWeight: 600,
-                            ...(plan.highlighted
-                              ? {
-                                  background: 'linear-gradient(135deg, #7C3AED 0%, #C026D3 100%)',
-                                  color: '#ffffff',
-                                  boxShadow: '0 0 24px rgba(139,92,246,0.3)',
-                                  '&:hover': {
-                                    background:
-                                      'linear-gradient(135deg, #6D28D9 0%, #A21CAF 100%)',
-                                    boxShadow: '0 0 36px rgba(139,92,246,0.45)',
-                                  },
-                                }
-                              : {
-                                  borderColor: 'rgba(139,92,246,0.4)',
-                                  color: '#C4B5FD',
-                                  '&:hover': {
-                                    borderColor: 'rgba(139,92,246,0.7)',
-                                    background: 'rgba(139,92,246,0.1)',
-                                  },
-                                }),
-                          }}
-                        >
-                          {plan.price === 0 ? 'Hablar con el bot' : 'Quiero este plan'}
-                        </Button>
-                      </Box>
-                    </motion.div>
-                  </Grid>
-                ))}
-              </Grid>
-            )}
-          </motion.div>
-        </AnimatePresence>
-
-        {/* ---------- Tabla comparativa ---------- */}
-        {plans.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-          >
-            <Box sx={{ mt: 10 }}>
-              <Typography
-                variant="h3"
-                sx={{ color: '#FFFFFF', fontSize: '1.4rem', fontWeight: 600, mb: 0.75 }}
-              >
-                Comparativa
-              </Typography>
-              <Typography sx={{ color: 'rgba(209,213,219,0.6)', fontSize: '0.875rem', mb: 3 }}>
-                Qué incluye cada plan, lado a lado. Responde a los filtros de arriba.
-              </Typography>
-
-              <Box
-                sx={{
-                  borderRadius: '16px',
-                  border: '1px solid rgba(255,255,255,0.07)',
-                  background: 'rgba(255,255,255,0.03)',
-                  backdropFilter: 'blur(8px)',
-                  overflowX: 'auto',
-                }}
-              >
-                <Box
-                  component="table"
-                  sx={{
-                    width: '100%',
-                    minWidth: plans.length > 2 ? '760px' : '480px',
-                    borderCollapse: 'collapse',
-                  }}
-                >
-                  <Box component="thead">
-                    <Box component="tr">
-                      <Box
-                        component="th"
-                        scope="col"
-                        sx={{
-                          textAlign: 'left',
-                          p: 2,
-                          fontSize: '11px',
-                          letterSpacing: '0.14em',
-                          textTransform: 'uppercase',
-                          color: 'rgba(156,163,175,0.8)',
-                          fontWeight: 600,
-                          borderBottom: '1px solid rgba(255,255,255,0.08)',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        Incluye
-                      </Box>
-                      {plans.map((plan) => (
-                        <Box
-                          component="th"
-                          scope="col"
-                          key={plan.id}
-                          sx={{
-                            textAlign: 'left',
-                            p: 2,
-                            fontSize: '0.875rem',
-                            fontWeight: 700,
-                            color: plan.highlighted ? '#E879F9' : '#FFFFFF',
-                            borderBottom: '1px solid rgba(255,255,255,0.08)',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {plan.name}
-                        </Box>
-                      ))}
-                    </Box>
-                  </Box>
-
-                  <Box component="tbody">
-                    {pricingComparison.map((row) => (
-                      <Box
-                        component="tr"
-                        key={row.label}
-                        sx={{ '&:hover': { background: 'rgba(255,255,255,0.02)' } }}
-                      >
-                        <Box
-                          component="th"
-                          scope="row"
-                          sx={{
-                            textAlign: 'left',
-                            p: 2,
-                            fontSize: '0.8rem',
-                            fontWeight: 500,
-                            color: 'rgba(209,213,219,0.9)',
-                            borderBottom: '1px solid rgba(255,255,255,0.05)',
-                          }}
-                        >
-                          {row.label}
-                        </Box>
-                        {visibleIndexes.map((planIndex, cellIdx) => {
-                          const value = row.values[planIndex] ?? '—';
-                          const isEmpty = value === 'No incluye';
-                          return (
-                            <Box
-                              component="td"
-                              key={`${row.label}-${cellIdx}`}
-                              sx={{
-                                p: 2,
-                                fontSize: '0.8rem',
-                                color: isEmpty ? 'rgba(107,114,128,0.9)' : 'rgba(209,213,219,0.8)',
-                                borderBottom: '1px solid rgba(255,255,255,0.05)',
-                                verticalAlign: 'middle',
-                              }}
-                            >
-                              {isEmpty ? (
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                  <RemoveIcon sx={{ fontSize: '14px' }} />
-                                  <span>No incluye</span>
-                                </Box>
-                              ) : value === 'Incluido' ? (
-                                <Box
-                                  sx={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 0.5,
-                                    color: '#4ADE80',
-                                  }}
-                                >
-                                  <CheckIcon sx={{ fontSize: '15px' }} />
-                                  <span>Incluido</span>
-                                </Box>
-                              ) : (
-                                value
-                              )}
-                            </Box>
-                          );
-                        })}
-                      </Box>
-                    ))}
-                  </Box>
-                </Box>
-              </Box>
-            </Box>
-          </motion.div>
-        )}
-
-        {/* ---------- Calculadora de crédito ---------- */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-        >
-          <Box sx={{ mt: 10 }}>
-            <Typography
-              variant="h3"
-              sx={{ color: '#FFFFFF', fontSize: '1.4rem', fontWeight: 600, mb: 0.75 }}
-            >
-              Crédito al proyecto
-            </Typography>
-            <Typography sx={{ color: 'rgba(209,213,219,0.6)', fontSize: '0.875rem', mb: 3 }}>
-              Escribe el valor estimado del proyecto y mira cuánto se descuenta si el cliente firma
-              en 30 días.
-            </Typography>
-
-            <Box
-              sx={{
-                borderRadius: '16px',
-                border: '1px solid rgba(255,255,255,0.07)',
-                background: 'rgba(255,255,255,0.03)',
-                backdropFilter: 'blur(8px)',
-                p: { xs: 2.5, md: 3.5 },
-              }}
-            >
-              <Box sx={{ mb: 3, maxWidth: '320px' }}>
-                <Typography
-                  component="label"
-                  htmlFor="pricing-project-value"
-                  sx={{
-                    display: 'block',
-                    fontSize: '11px',
-                    letterSpacing: '0.14em',
-                    textTransform: 'uppercase',
-                    color: 'rgba(156,163,175,0.75)',
-                    fontWeight: 600,
-                    mb: 1.25,
-                  }}
-                >
-                  Valor estimado del proyecto (COP)
-                </Typography>
-                <TextField
-                  id="pricing-project-value"
-                  value={projectValue}
-                  onChange={(e) => setProjectValue(e.target.value.replace(/\D/g, ''))}
-                  placeholder="3000000"
-                  inputMode="numeric"
-                  fullWidth
-                  size="small"
-                  InputProps={{
-                    startAdornment: (
-                      <Box component="span" sx={{ color: 'rgba(156,163,175,0.8)', mr: 1 }}>
-                        $
-                      </Box>
-                    ),
-                  }}
-                  sx={{
-                    '& .MuiOutlinedInput-root': {
-                      color: '#FFFFFF',
-                      background: 'rgba(255,255,255,0.04)',
-                      borderRadius: '12px',
-                      '& fieldset': { borderColor: 'rgba(255,255,255,0.1)' },
-                      '&:hover fieldset': { borderColor: 'rgba(139,92,246,0.4)' },
-                      '&.Mui-focused fieldset': { borderColor: 'rgba(139,92,246,0.7)' },
-                    },
-                  }}
-                />
-                <Typography sx={{ color: 'rgba(156,163,175,0.7)', fontSize: '0.75rem', mt: 1 }}>
-                  {numericValue > 0 ? formatCOP(numericValue) + ' COP' : 'Escribe un valor'}
-                </Typography>
-              </Box>
-
-              <Box sx={{ overflowX: 'auto' }}>
-                <Box
-                  component="table"
-                  sx={{ width: '100%', minWidth: '520px', borderCollapse: 'collapse' }}
-                >
-                  <Box component="thead">
-                    <Box component="tr">
-                      {['Plan', 'Pagas', 'Se descuenta', 'Proyecto queda en'].map((head) => (
-                        <Box
-                          component="th"
-                          scope="col"
-                          key={head}
-                          sx={{
-                            textAlign: 'left',
-                            p: 1.75,
-                            fontSize: '11px',
-                            letterSpacing: '0.14em',
-                            textTransform: 'uppercase',
-                            color: 'rgba(156,163,175,0.8)',
-                            fontWeight: 600,
-                            borderBottom: '1px solid rgba(255,255,255,0.08)',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {head}
-                        </Box>
-                      ))}
-                    </Box>
-                  </Box>
-                  <Box component="tbody">
-                    {paidPlans.map((plan) => {
-                      const credit = getPlanCredit(plan, numericValue);
-                      const remaining = Math.max(numericValue - credit, 0);
-                      return (
-                        <Box component="tr" key={plan.id}>
-                          <Box
-                            component="th"
-                            scope="row"
-                            sx={{
-                              textAlign: 'left',
-                              p: 1.75,
-                              fontSize: '0.85rem',
-                              fontWeight: 600,
-                              color: plan.highlighted ? '#E879F9' : '#FFFFFF',
-                              borderBottom: '1px solid rgba(255,255,255,0.05)',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {plan.name}
-                          </Box>
-                          <Box
-                            component="td"
-                            sx={{
-                              p: 1.75,
-                              fontSize: '0.85rem',
-                              color: 'rgba(209,213,219,0.8)',
-                              borderBottom: '1px solid rgba(255,255,255,0.05)',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {formatCOP(plan.price)}
-                          </Box>
-                          <Box
-                            component="td"
-                            sx={{
-                              p: 1.75,
-                              fontSize: '0.85rem',
-                              color: '#4ADE80',
-                              fontWeight: 600,
-                              borderBottom: '1px solid rgba(255,255,255,0.05)',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {formatCOP(credit)} ({plan.creditPercent}%)
-                          </Box>
-                          <Box
-                            component="td"
-                            sx={{
-                              p: 1.75,
-                              fontSize: '0.85rem',
-                              color: '#FFFFFF',
-                              fontWeight: 600,
-                              borderBottom: '1px solid rgba(255,255,255,0.05)',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {formatCOP(remaining)}
-                          </Box>
-                        </Box>
-                      );
-                    })}
-                  </Box>
-                </Box>
-              </Box>
-
-              <Typography sx={{ color: 'rgba(156,163,175,0.7)', fontSize: '0.75rem', mt: 2.5 }}>
-                Si el proyecto vale menos que el crédito, el descuento se limita al valor del
-                proyecto.
-              </Typography>
-            </Box>
-          </Box>
-        </motion.div>
-
-        {/* ---------- Reglas del juego ---------- */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-        >
-          <Box sx={{ mt: 10 }}>
-            <Typography
-              variant="h3"
-              sx={{ color: '#FFFFFF', fontSize: '1.4rem', fontWeight: 600, mb: 3 }}
-            >
-              Reglas del juego
-            </Typography>
-
-            <Grid container spacing={2.5}>
-              {pricingRules.map((rule) => {
-                const IconComponent =
-                  ruleIcons[rule.icon] || Info;
-                return (
-                  <Grid item xs={12} sm={6} md={3} key={rule.title}>
-                    <Box
-                      sx={{
-                        height: '100%',
-                        p: 2.5,
-                        borderRadius: '12px',
-                        border: '1px solid rgba(255,255,255,0.07)',
-                        background: 'rgba(255,255,255,0.03)',
-                        backdropFilter: 'blur(8px)',
-                        transition: 'border-color 0.25s ease, background 0.25s ease',
-                        '&:hover': {
-                          borderColor: 'rgba(139,92,246,0.3)',
-                          background: 'rgba(255,255,255,0.05)',
-                        },
-                      }}
-                    >
-                      <Box
-                        sx={{
-                          width: '40px',
-                          height: '40px',
-                          borderRadius: '10px',
-                          background: 'rgba(139,92,246,0.12)',
-                          border: '1px solid rgba(139,92,246,0.2)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          mb: 2,
-                        }}
-                      >
-                        <IconComponent sx={{ fontSize: '22px', color: '#A855F7' }} />
-                      </Box>
-                      <Typography
-                        sx={{ color: '#FFFFFF', fontSize: '0.95rem', fontWeight: 600, mb: 1 }}
-                      >
-                        {rule.title}
-                      </Typography>
-                      <Typography
-                        sx={{
-                          color: 'rgba(156,163,175,0.85)',
-                          fontSize: '0.8rem',
-                          lineHeight: 1.65,
-                        }}
-                      >
-                        {rule.description}
-                      </Typography>
-                    </Box>
-                  </Grid>
-                );
-              })}
-            </Grid>
-
-            <Typography
-              sx={{
-                color: 'rgba(107,114,128,0.9)',
-                fontSize: '0.75rem',
-                mt: 4,
-                textAlign: 'center',
-              }}
-            >
-              Precios en COP, tentativos y sujetos a ajuste según el alcance. NextFlow.
-            </Typography>
-          </Box>
-        </motion.div>
-      </Container>
-    </section>
-  );
+  return <section id="pricing" ref={section} aria-labelledby="plan-title" className={brandFonts+' '+s.section} data-stage={step}>
+    <div className={s.inner}>
+      <div className={s.head}>
+        <small>06 &nbsp; / &nbsp; Planes de cotización</small>
+        <nav aria-label="Pasos de cotización">{stages.map((stage,i)=>
+          <button type="button" onClick={()=>move(i)} key={stage} aria-current={step===i?'step':undefined}>0{i+1} <span>{stage}</span></button>
+        )}</nav>
+        <button type="button" className={s.reset} onClick={reset}>↺ Reiniciar</button>
+      </div>
+      <div className={s.layout}>
+        <div className={s.controls}>
+          <h2 id="plan-title" ref={heading} tabIndex={-1} aria-live="polite">
+            {step===0?(result?<>Empieza con<br/><em>{plans[result.pick].name}.</em></>:<>{question[0]}<br/><em>{question[1]}</em></>):step===1?<>Abre tu <em>cotización.</em></>:<>¿Cuánto <em>pagarías?</em></>}
+          </h2>
+          {step===0&&!result&&<>
+            <p>{['Responde tres preguntas para elegir cómo cotizar tu proyecto.','Piensa en las personas y herramientas que participan.','Este pago cubre la preparación de la propuesta. El desarrollo tiene otro precio.'][answer]}</p>
+            <div className={s.answers} key={answer}>{question[2].map((text,i)=>
+              <button type="button" key={text} onClick={()=>answerWith(i)}><small>0{i+1}</small>{text}<b>↗</b></button>)}</div>
+          </>}
+          {step===0&&result&&<>
+            <div className={s.price}>{cost(result.pick)} <span>{result.pick>0?'COP · Pago único · ':''}{plans[result.pick].deliveryTime}</span></div>
+            <p>{result.explanation}</p>
+            {result.hint&&<p className={s.hint}>{result.hint}</p>}
+          </>}
+          {step===1&&<>
+            <p>Explora lo que recibirías si quisieras automatizar los pedidos de Lúma, nuestra tienda de ejemplo.</p>
+            <div className={s.shelf}>{plans.map((p,i)=>
+              <button type="button" key={p.id} aria-pressed={selected===i} onClick={()=>choose(i)}>
+                <span><strong>{p.name}</strong><sub>{p.tagline}</sub></span>
+                <b>{cost(i)}</b>
+              </button>)}</div>
+            <p className={s.hint}>{plan.deliveryTime} · {plan.priceNote} {result?' · Sugerido según tus respuestas: '+plans[result.pick].name:''}</p>
+          </>}
+          {step===2&&<>
+            <p>Simula el mismo proyecto con dos cotizaciones. Elige el plan que prefieras en las tarjetas.</p>
+            <label>Valor de ejemplo del proyecto en COP
+              <input type="text" inputMode="numeric" value={value}
+                onFocus={e=>e.currentTarget.select()} onBlur={()=>setValue(formatCOP(amount))}
+                onChange={e=>setValue(e.target.value.replace(/\D/g,'').slice(0,11))}/>
+            </label>
+            <label>Firma después de la entrega <output>{days} {days===1?'día':'días'}</output>
+              <input type="range" min="1" max="60" value={days} onChange={e=>setDays(+e.target.value)}/>
+            </label>
+            <div className={s.ticks}><span>1 día</span><span>30 días</span><span>60 días</span></div>
+            <p className={s.hint} aria-live="polite">{!amount?'Ingresa un valor mayor que cero.':days<=30?'El pago de la cotización se descuenta hasta cubrir el valor del proyecto.':'Después de 30 días pagas la cotización y el proyecto por separado.'}</p>
+            {Math.min(...pair)===1&&<p className={s.hint}>Si ya pagaste Esencial, subir a {plans[Math.max(...pair)].name} cuesta {formatCOP(plans[Math.max(...pair)].price-plans[1].price)} adicionales.</p>}
+          </>}
+        </div>
+        <div className={s.stage}>
+          <canvas aria-hidden="true" ref={canvas}/>
+          {step===0&&<>
+            <div className={s.center} aria-hidden="true">
+              <small>{result?'Punto de partida':'Pregunta'}</small>
+              <strong>{result?plans[result.pick].name:'0'+(answer+1)}</strong>
+            </div>
+            <button type="button" className={s.pause} aria-label={paused?'Reanudar movimiento':'Pausar movimiento'} onClick={()=>setPaused(!paused)}>{paused?'▶':'Ⅱ'}</button>
+          </>}
+          {step===1&&<div className={s.material}><Sample id={plan.id} key={plan.id}/></div>}
+          {step===2&&<div className={s.cards}>{pair.map((i,n)=>{
+            const p=plans[i]
+            const credit=days<=30?getPlanCredit(p,amount):0
+            const remaining=amount-credit
+            return <article data-surface="" key={n}>
+              <small>{i===result?.pick?'Sugerido':n===0?'Tu elección':'Alternativa'}</small>
+              <select aria-label={'Plan '+(n+1)} value={i} onChange={e=>n===0?choose(+e.target.value):setPair([selected,+e.target.value])}>
+                {plans.map((option,j)=><option key={option.id} value={j} disabled={pair[1-n]===j}>{option.name}</option>)}
+              </select>
+              <strong>{cost(i)}</strong><p>{p.tagline} · {p.deliveryTime}</p>
+              <dl>{[['Crédito aplicado',credit],['Saldo del proyecto',remaining],['Total con cotización',remaining+p.price]].map(([label,cop])=>
+                <div key={label}><dt>{label}</dt><dd>{amount?formatCOP(Number(cop)):'—'}</dd></div>)}</dl>
+              <button type="button" aria-pressed={n===0} onClick={()=>choose(i)}>{n?'Elegir plan':'✓ Elegido'}</button>
+            </article>
+          })}</div>}
+        </div>
+        <div className={s.actions}>
+          {step===0&&!result&&<div className={s.dots}><small>0{answer+1} / 03</small>{questions.map((_,i)=><i key={i} data-lit={answer>=i}/>)}</div>}
+          {step===0&&!result&&answer>0&&<button type="button" className={s.link} onClick={()=>{setAnswers(answers.slice(0,-1));move(0)}}>← Atrás</button>}
+          {step===0&&!result&&<button className={s.link} type="button" onClick={()=>move(1)}>Ver los planes →</button>}
+          {step===0&&result&&<>
+            <button type="button" className={s.primary} onClick={()=>{choose(result.pick);move(1)}}>Explorar {plans[result.pick].name} →</button>
+            <button type="button" className={s.link} onClick={()=>{setAnswers(answers.slice(0,-1));move(0)}}>Cambiar respuestas</button>
+          </>}
+          {step===1&&<>
+            <button type="button" className={s.primary} onClick={()=>move(2)}>Simular el pago →</button>
+            <button type="button" className={s.link} onClick={()=>move(0)}>← Diagnóstico</button>
+          </>}
+          {step===2&&<>
+            <a className={s.primary} href={destination} target="_blank" rel="noopener noreferrer" onClick={()=>trackEvent('cta_click',{source:'pricing_section',plan:plan.id})}>{plan.name} por WhatsApp ↗</a>
+            <a className={s.link} href="#contact">Formulario de contacto</a>
+          </>}
+        </div>
+      </div>
+      <div className={s.bottom}>
+        <p>Precios de cotización en COP. El desarrollo se cotiza aparte.</p>
+        <details><summary>Comparar los cuatro planes</summary>
+          <div className={s.table} tabIndex={0}><table><thead><tr><th>Incluye</th>{plans.map(p=><th key={p.id}>{p.name}</th>)}</tr></thead>
+            <tbody>{pricingComparison.map(row=><tr key={row.label}><th>{row.label}</th>{row.values.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody>
+          </table></div>
+        </details>
+        <details><summary>Entregables y condiciones</summary>
+          <div className={s.rules}>{plans.map(p=><div key={p.id}><h4>{p.name}</h4><ul>{p.features.map(f=><li key={f}>{f}</li>)}</ul></div>)}
+          {pricingRules.map(rule=><div key={rule.title}><h4>{rule.title}</h4><p>{rule.description}</p></div>)}</div>
+        </details>
+      </div>
+    </div>
+  </section>
 }
